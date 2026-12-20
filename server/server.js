@@ -1,20 +1,22 @@
 // server.js
 
 const express = require('express');
-const bodyParser = require('body-parser');
 const mongoose = require('mongoose');
-const cors = require("cors")
+const cors = require('cors');
+const path = require('path');
+const dns = require('node:dns');
+dns.setServers(["1.1.1.1", "8.8.8.8"]);
+process.loadEnvFile(path.join(__dirname, '.env'));
+
+const mongoUri = process.env.MONGODB_URI;
+if (!mongoUri) {
+  throw new Error('MONGODB_URI is missing from server/.env');
+}
 
 const app = express();
-app.use(cors())
+app.use(cors());
 
-// Middleware
-app.use(bodyParser.json());
-
-// MongoDB Connection
-mongoose.connect('mongodb://localhost:27017/blogDB').then(()=>{
-    console.log("Connection Successfull")
-})
+app.use(express.json());
 
 
 // Define Schema
@@ -77,5 +79,23 @@ app.post('/api/blogs', async (req, res) => {
   }
 });
 
-// Start server
-app.listen(5000, () => console.log('Server running on port 5000'));
+async function startServer() {
+  await mongoose.connect(mongoUri, { dbName: 'blogDB' });
+
+  const collectionName = Blog.collection.collectionName;
+  const collectionExists = await mongoose.connection.db
+    .listCollections({ name: collectionName }, { nameOnly: true })
+    .hasNext();
+
+  if (!collectionExists) {
+    await Blog.createCollection();
+  }
+
+  console.log('Connected to MongoDB');
+  app.listen(5000, () => console.log('Server running on port 5000'));
+}
+
+startServer().catch((err) => {
+  console.error('Server startup failed:', err);
+  process.exitCode = 1;
+});
