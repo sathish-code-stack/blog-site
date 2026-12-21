@@ -27,7 +27,6 @@ function Signup() {
             setError('Passwords do not match');
             return;
         }
-
         createUserWithEmailAndPassword(auth, email, password).then((res) => {
             console.log(res)
         }).catch(() => {

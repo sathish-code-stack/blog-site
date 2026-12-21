@@ -8,10 +8,10 @@ const fs = require('node:fs');
 const envPath = path.join(__dirname, '.env');
 const dns = require('node:dns');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
+
 if (fs.existsSync(envPath)) {
   process.loadEnvFile(envPath);
 }
-
 const app = express();
 app.use(cors());
 app.use(express.json());
