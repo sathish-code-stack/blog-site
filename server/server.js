@@ -4,20 +4,55 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
+const fs = require('node:fs');
+const envPath = path.join(__dirname, '.env');
 const dns = require('node:dns');
-dns.setServers(["1.1.1.1", "8.8.8.8"]);
-process.loadEnvFile(path.join(__dirname, '.env'));
-
-const mongoUri = process.env.MONGODB_URI;
-if (!mongoUri) {
-  throw new Error('MONGODB_URI is missing from server/.env');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+if (fs.existsSync(envPath)) {
+  process.loadEnvFile(envPath);
 }
 
 const app = express();
 app.use(cors());
-
 app.use(express.json());
 
+let connectionPromise;
+
+async function connectToDatabase() {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) {
+    throw new Error('MONGODB_URI is not configured');
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(mongoUri, { dbName: 'blogDB' })
+      .then(() => console.log('Connected to MongoDB'))
+      .catch((err) => {
+        connectionPromise = undefined;
+        throw err;
+      });
+  }
+
+  await connectionPromise;
+}
+
+app.get('/', (req, res) => {
+  res.json({ message: 'Blog server is running' });
+});
+
+app.use(async (req, res, next) => {
+  try {
+    await connectToDatabase();
+    next();
+  } catch (err) {
+    console.error('MongoDB connection failed:', err);
+    res.status(500).json({ message: 'Database connection failed' });
+  }
+});
 
 // Define Schema
 const blogSchema = new mongoose.Schema({
@@ -80,22 +115,16 @@ app.post('/api/blogs', async (req, res) => {
 });
 
 async function startServer() {
-  await mongoose.connect(mongoUri, { dbName: 'blogDB' });
-
-  const collectionName = Blog.collection.collectionName;
-  const collectionExists = await mongoose.connection.db
-    .listCollections({ name: collectionName }, { nameOnly: true })
-    .hasNext();
-
-  if (!collectionExists) {
-    await Blog.createCollection();
-  }
-
-  console.log('Connected to MongoDB');
-  app.listen(5000, () => console.log('Server running on port 5000'));
+  await connectToDatabase();
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => console.log(`Server running on port ${port}`));
 }
 
-startServer().catch((err) => {
-  console.error('Server startup failed:', err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('Server startup failed:', err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = app;
